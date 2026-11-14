@@ -3,7 +3,7 @@
     "name": "DietTracker",
     "slug": "diettracker",
     "scheme": "diettracker",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -17,7 +17,36 @@
       },
       "predictiveBackGestureEnabled": false
     },
-    "plugins": ["expo-router", "expo-sqlite"],
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-sharing",
+      "expo-image",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow DietTracker to use the camera to scan food barcodes.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow DietTracker to pick progress photos.",
+          "cameraPermission": "Allow DietTracker to take progress photos.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#2F855A"
+        }
+      ],
+      "expo-local-authentication"
+    ],
     "experiments": {
       "typedRoutes": false
     }

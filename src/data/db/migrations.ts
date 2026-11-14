@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { STARTER_FOODS } from '../seed/starterFoods';
+import { seedBundledFoods } from './seed';
 
 /**
  * Local-first schema. Every user-owned row carries id (uuid), user_id, updated_at and deleted_at
@@ -104,13 +104,79 @@ const MIGRATIONS: ((db: SQLiteDatabase) => Promise<void>)[] = [
       );
     `);
 
-    const now = new Date().toISOString();
-    for (const [id, name, aliases, kcal, protein, carbs, fat, fiber, sugar, sodium, servings] of STARTER_FOODS) {
-      await db.runAsync(
-        `INSERT INTO foods (id, source, name, aliases, is_veg, kcal, protein, carbs, fat, fiber, sugar, sodium, servings_json, updated_at)
-         VALUES (?, 'bundled', ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        `seed:${id}`, name, aliases, kcal, protein, carbs, fat, fiber, sugar, sodium, JSON.stringify(servings), now,
+    // Bundled foods are (re)seeded by seedBundledFoods() after migrations.
+  },
+
+  // v2 — diet tags, recipes, body measurements, progress photos, full-text search
+  async (db) => {
+    await db.execAsync(`
+      ALTER TABLE foods ADD COLUMN diet_tag TEXT NOT NULL DEFAULT 'veg';
+      ALTER TABLE foods ADD COLUMN recipe_yield_g REAL;
+      ALTER TABLE foods ADD COLUMN recipe_servings REAL;
+
+      CREATE TABLE recipe_ingredients (
+        id TEXT PRIMARY KEY NOT NULL,
+        recipe_id TEXT NOT NULL,
+        food_id TEXT NOT NULL,
+        food_name TEXT NOT NULL,
+        quantity REAL NOT NULL,
+        unit TEXT NOT NULL,
+        grams REAL NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
       );
+      CREATE INDEX recipe_ingredients_recipe ON recipe_ingredients(recipe_id);
+
+      CREATE TABLE body_measurements (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        date TEXT NOT NULL,
+        waist_cm REAL,
+        chest_cm REAL,
+        hips_cm REAL,
+        arm_cm REAL,
+        thigh_cm REAL,
+        neck_cm REAL,
+        body_fat_pct REAL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+      CREATE INDEX body_measurements_date ON body_measurements(date);
+
+      CREATE TABLE progress_photos (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        date TEXT NOT NULL,
+        uri TEXT NOT NULL,
+        note TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+    `);
+    try {
+      await db.execAsync(`
+        CREATE VIRTUAL TABLE foods_fts USING fts5(
+          name, aliases, brand, content='foods', content_rowid='rowid', tokenize='unicode61 remove_diacritics 2'
+        );
+        CREATE TRIGGER foods_ai AFTER INSERT ON foods BEGIN
+          INSERT INTO foods_fts(rowid, name, aliases, brand) VALUES (new.rowid, new.name, new.aliases, ifnull(new.brand, ''));
+        END;
+        CREATE TRIGGER foods_ad AFTER DELETE ON foods BEGIN
+          INSERT INTO foods_fts(foods_fts, rowid, name, aliases, brand)
+          VALUES ('delete', old.rowid, old.name, old.aliases, ifnull(old.brand, ''));
+        END;
+        CREATE TRIGGER foods_au AFTER UPDATE OF name, aliases, brand ON foods BEGIN
+          INSERT INTO foods_fts(foods_fts, rowid, name, aliases, brand)
+          VALUES ('delete', old.rowid, old.name, old.aliases, ifnull(old.brand, ''));
+          INSERT INTO foods_fts(rowid, name, aliases, brand) VALUES (new.rowid, new.name, new.aliases, ifnull(new.brand, ''));
+        END;
+        INSERT INTO foods_fts(foods_fts) VALUES ('rebuild');
+      `);
+    } catch (e) {
+      // Search falls back to LIKE if this SQLite build lacks FTS5.
+      console.warn('FTS5 unavailable, using LIKE search', e);
     }
   },
 ];
@@ -126,4 +192,5 @@ export async function migrate(db: SQLiteDatabase): Promise<void> {
     version += 1;
     await db.execAsync(`PRAGMA user_version = ${version}`);
   }
+  await seedBundledFoods(db);
 }

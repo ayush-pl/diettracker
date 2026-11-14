@@ -116,7 +116,7 @@ export default function Today() {
             <View style={[styles.row, { justifyContent: 'space-between', marginBottom: 4 }]}>
               <Body>{label}</Body>
               <Body muted>
-                {fmt(value)} / {max} g
+                {fmt(value)} / {max} g · {value <= max ? `${fmt(max - value)} g left` : `${fmt(value - max)} g over`}
               </Body>
             </View>
             <ProgressBar value={value} max={max} color={color} />
@@ -132,7 +132,9 @@ export default function Today() {
           <Card key={meal}>
             <View style={[styles.row, { justifyContent: 'space-between' }]}>
               <Title>{MEAL_LABELS[meal]}</Title>
-              <Body muted>{fmt(kcal)} kcal</Body>
+              <Body muted>
+                {fmt(kcal)} kcal{totals.kcal > 0 && kcal > 0 ? ` · ${fmt((kcal / totals.kcal) * 100)}%` : ''}
+              </Body>
             </View>
             {items.map((l) => (
               <Pressable

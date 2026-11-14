@@ -91,5 +91,59 @@ P1: 2,3,4,5,6,8,10,11,12,14,15,27,30(local) · P2: 13,16,18,19,22,23,24,25,26 ·
 - Phase 3: two devices/emulators syncing same anonymous account; offline edits then reconnect.
 - CI on GitHub Actions: `tsc --noEmit`, lint, jest.
 
-## First implementation step (after approval)
+---
+
+# NEXT ROUND — Finish Phase 1 (approved scope: Phase 1 only)
+
+## Context
+Commit `ce2fb3f` shipped Phase 0 + core of Phase 1 (onboarding/targets, starter food search, meal logging w/ Indian units, custom foods, Today dashboard, water, weight, JSON export, delete-all). User asked to "implement it" and chose **finish Phase 1**, then stop so they can test on their phone. Everything must still respect: no sign-in, local-first SQLite, Expo SDK 58 (read types in `node_modules`/versioned docs before using any Expo API, install with `npx expo install`), Expo Router in `src/app/`.
+
+Findings: Open Food Facts and USDA FDC hosts are reachable. The public INDB GitHub repo has **no license**, so it must not be bundled; data plan below avoids that.
+
+## Work items
+
+1. **Food database (feature 4)**
+   - Expand `src/data/seed/starterFoods.ts` into a curated ~250-item vegetarian/eggetarian Indian + common international set (breads, rice dishes, dals, sabzis, South Indian, snacks/street food, sweets, dairy, fruits, nuts/seeds, beverages, eggs flagged `is_veg=0`), with typical servings. Mark values approximate.
+   - Migration v2: re-seed with `INSERT OR REPLACE` for `seed:*` ids (keeps user favorites via upsert of non-user columns), add `diet_tag` column (veg/egg/vegan/nonveg), add FTS5 virtual table `foods_fts(name, aliases, brand)` + triggers; switch `searchFoods` in `src/data/repos/foodRepo.ts` to FTS prefix queries with LIKE fallback.
+   - `scripts/import-foods-csv.ts`: optional dev script to convert a user-supplied licensed CSV (IFCT/INDB) into seed rows — documented, not run in CI.
+   - Diet filter: hide non-veg foods when profile `dietType` is vegetarian/vegan/jain (toggle "show all").
+
+2. **Online search: Open Food Facts + USDA (feature 4)**
+   - `src/services/foodApis/openFoodFacts.ts` (barcode lookup + text search, map `nutriments` per 100 g, serving_quantity → serving) and `usda.ts` (FDC search; API key from Settings, `DEMO_KEY` default). Pure mappers unit-tested with fixture JSON.
+   - Add-food screen: local results first, then "Search online" section (debounced, only when online, errors shown inline). Selecting an online result caches it into `foods` (`source` off/usda, barcode) via `createFood`.
+
+3. **Barcode scanner (feature 8)** — `npx expo install expo-camera`; new `src/app/scan.tsx` using `CameraView` barcode scanning (verify API in installed types); lookup order: local `foods.barcode` → OFF → "not found, create custom food" prefilled with barcode. Entry point: "Scan" button in add-food. Camera permission via config plugin in `app.json`.
+
+4. **Recipes (feature 10)** — migration: `recipe_ingredients(recipe_food_id, food_id, grams)`; recipe stored as a `foods` row (`source='recipe'`) with per-100g computed from ingredients ÷ total cooked weight; servings = "serving" (total/num servings). New `src/app/recipe.tsx` (name, ingredients via food picker, cooked weight, servings); pure `computeRecipe()` in `src/domain/recipes.ts` with tests. Recipes appear in search; edit recomputes.
+
+5. **Body measurements + progress photos (feature 15)** — migration: `body_measurements(date, waist, chest, hips, arm, thigh, neck, body_fat_pct)` and `progress_photos(date, uri, note)`. `npx expo install expo-image-picker expo-file-system`; photos copied into app document dir. Progress tab gets Measurements card + photo grid; weight chart gets target line.
+
+6. **Water reminders (feature 14)** — `npx expo install expo-notifications`; Settings toggle + interval (every 2 h between wake/sleep times) scheduled as local daily notifications; stored in `settings` table (`src/data/repos/settingsRepo.ts`). Note: works in dev build; Expo Go limitations documented.
+
+7. **Settings & data (features 27, 30 local)** — water/units prefs, USDA key, diet "show all foods" toggle; export as JSON **file** + CSV (food log) via `expo-file-system` + `expo-sharing`; **import** JSON backup via `expo-document-picker` (validate `app`/`schemaVersion`, transaction, replace-all with confirmation); optional biometric app lock with `expo-local-authentication` (gate in root layout on launch/foreground).
+
+8. **Polish** — Today: "remaining" per macro, meal-wise kcal share; add-food: quick-add calories; favorites/recent already exist (reuse `recentFoods`, `favoriteFoods`).
+
+## Reuse
+`scaleNutrients`, `perServingToPer100g`, `sumNutrients` (`src/domain/nutrition.ts`); `toGrams`/`unitsForFood` (`src/domain/units.ts`); `createFood`, `searchFoods` (`foodRepo.ts`); `saveLog`/`computeLog` (`logRepo.ts`); `exportAll`/`deleteAllData` (`backupRepo.ts`); UI kit `src/ui/components.tsx`; test DB adapter `src/test/nodeSqlite.ts` (Node SQLite supports FTS5).
+
+## Verification
+- Jest: new tests for migration v2 (FTS search, reseed preserves favorites, diet filter), recipe math, OFF/USDA mappers (fixtures), import/export round-trip, measurements repo.
+- `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`, `npx expo export --platform android` all clean.
+- Live smoke check from container: one OFF barcode lookup + one USDA search via the mappers (node script, not committed).
+- Commit + push to `claude/beautiful-pasteur-nnwk8t`; README updated with what needs a dev build (`eas build --profile development`) vs Expo Go, and a manual phone test checklist.
+
+## First implementation step (original, done)
 Phase 0 + start of Phase 1 on branch `claude/beautiful-pasteur-nnwk8t`: scaffold Expo app, DB schema, domain math with tests, onboarding + goals screens.
+
+---
+
+## Status (updated)
+- **Phase 0 — done.**
+- **Phase 1 — done.** Notes vs. the original plan:
+  - SQLite migrations are hand-written (`PRAGMA user_version`) instead of Drizzle; search uses FTS5.
+  - Bundled data is a curated 236-food list (approximate values). The public INDB repository has no licence, so it
+    is not bundled; `scripts/import-foods-csv.mjs` lets you add a dataset you're licensed to use.
+  - Charts are simple built-in views (no chart library yet); one will be added with Phase 2 reports.
+- **Next: Phase 2** (micronutrients, exercise, Health Connect, reports, gamification, smart notifications,
+  recipe discovery, weekly planner + grocery list, diet plan generator).

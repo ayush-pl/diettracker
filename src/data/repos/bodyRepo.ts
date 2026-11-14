@@ -75,3 +75,97 @@ export async function deleteWeight(db: SQLiteDatabase, id: string): Promise<void
   const now = new Date().toISOString();
   await db.runAsync('UPDATE weight_logs SET deleted_at = ?, updated_at = ? WHERE id = ?', now, now, id);
 }
+
+// ---------- Body measurements ----------
+
+export interface Measurements {
+  waistCm: number | null;
+  chestCm: number | null;
+  hipsCm: number | null;
+  armCm: number | null;
+  thighCm: number | null;
+  neckCm: number | null;
+  bodyFatPct: number | null;
+}
+
+export interface MeasurementEntry extends Measurements {
+  id: string;
+  date: string;
+}
+
+export const MEASUREMENT_FIELDS: { key: keyof Measurements; label: string; unit: string }[] = [
+  { key: 'waistCm', label: 'Waist', unit: 'cm' },
+  { key: 'chestCm', label: 'Chest', unit: 'cm' },
+  { key: 'hipsCm', label: 'Hips', unit: 'cm' },
+  { key: 'armCm', label: 'Arm', unit: 'cm' },
+  { key: 'thighCm', label: 'Thigh', unit: 'cm' },
+  { key: 'neckCm', label: 'Neck', unit: 'cm' },
+  { key: 'bodyFatPct', label: 'Body fat', unit: '%' },
+];
+
+export async function measurementHistory(db: SQLiteDatabase, limit = 100): Promise<MeasurementEntry[]> {
+  return db.getAllAsync<MeasurementEntry>(
+    `SELECT id, date, waist_cm AS waistCm, chest_cm AS chestCm, hips_cm AS hipsCm, arm_cm AS armCm,
+            thigh_cm AS thighCm, neck_cm AS neckCm, body_fat_pct AS bodyFatPct
+     FROM body_measurements WHERE deleted_at IS NULL ORDER BY date DESC LIMIT ?`,
+    limit,
+  );
+}
+
+/** One entry per day; saving again on the same date replaces it. */
+export async function saveMeasurements(db: SQLiteDatabase, userId: string, date: string, m: Measurements) {
+  const now = new Date().toISOString();
+  const existing = await db.getFirstAsync<{ id: string }>(
+    'SELECT id FROM body_measurements WHERE date = ? AND deleted_at IS NULL',
+    date,
+  );
+  const values = [m.waistCm, m.chestCm, m.hipsCm, m.armCm, m.thighCm, m.neckCm, m.bodyFatPct];
+  if (existing) {
+    await db.runAsync(
+      `UPDATE body_measurements SET waist_cm = ?, chest_cm = ?, hips_cm = ?, arm_cm = ?, thigh_cm = ?, neck_cm = ?,
+         body_fat_pct = ?, updated_at = ? WHERE id = ?`,
+      ...values, now, existing.id,
+    );
+  } else {
+    await db.runAsync(
+      `INSERT INTO body_measurements (id, user_id, date, waist_cm, chest_cm, hips_cm, arm_cm, thigh_cm, neck_cm,
+         body_fat_pct, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      randomUUID(), userId, date, ...values, now,
+    );
+  }
+}
+
+export async function deleteMeasurement(db: SQLiteDatabase, id: string): Promise<void> {
+  const now = new Date().toISOString();
+  await db.runAsync('UPDATE body_measurements SET deleted_at = ?, updated_at = ? WHERE id = ?', now, now, id);
+}
+
+// ---------- Progress photos ----------
+
+export interface ProgressPhoto {
+  id: string;
+  date: string;
+  uri: string;
+  note: string | null;
+}
+
+export async function listPhotos(db: SQLiteDatabase): Promise<ProgressPhoto[]> {
+  return db.getAllAsync<ProgressPhoto>(
+    'SELECT id, date, uri, note FROM progress_photos WHERE deleted_at IS NULL ORDER BY date DESC, created_at DESC',
+  );
+}
+
+export async function addPhoto(db: SQLiteDatabase, userId: string, date: string, uri: string, note?: string) {
+  const now = new Date().toISOString();
+  const id = randomUUID();
+  await db.runAsync(
+    'INSERT INTO progress_photos (id, user_id, date, uri, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    id, userId, date, uri, note ?? null, now, now,
+  );
+  return id;
+}
+
+export async function deletePhoto(db: SQLiteDatabase, id: string): Promise<void> {
+  const now = new Date().toISOString();
+  await db.runAsync('UPDATE progress_photos SET deleted_at = ?, updated_at = ? WHERE id = ?', now, now, id);
+}
