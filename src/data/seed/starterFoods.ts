@@ -1,5 +1,7 @@
+import type { DietTag } from '../../domain/diet';
 import type { Serving } from '../../domain/units';
 import extraFoods from './extraFoods.json';
+import { INDIAN_FOODS } from './indianFoods';
 
 /**
  * Curated starter food list. Values are per 100 g as eaten (cooked dishes = typical home recipe)
@@ -9,8 +11,6 @@ import extraFoods from './extraFoods.json';
  *
  * Diet tag: vegan (plant only) · veg (dairy) · egg · nonveg
  */
-export type DietTag = 'vegan' | 'veg' | 'egg' | 'nonveg';
-
 export interface SeedFood {
   id: string;
   name: string;
@@ -59,8 +59,8 @@ const ROWS: Row[] = [
   ['naan', 'Naan (plain)', 'nan', 290, 9, 50, 5.5, 2.2, 3.5, 450, [piece(90)]],
   ['butter_naan', 'Butter Naan', 'nan', 320, 8.5, 48, 10, 2, 3.5, 480, [piece(100)]],
   ['kulcha', 'Kulcha', 'amritsari kulcha', 300, 8, 48, 8.5, 2, 3, 480, [piece(100)]],
-  ['bread_white', 'White Bread', 'double roti slice', 265, 9, 49, 3.2, 2.7, 5, 490, [s('slice', 25)], 'vegan'],
-  ['bread_brown', 'Brown / Whole Wheat Bread', 'atta bread slice', 250, 12, 41, 3.5, 6, 6, 450, [s('slice', 28)], 'vegan'],
+  ['bread_white', 'Bread, white', 'double roti slice', 265, 9, 49, 3.2, 2.7, 5, 490, [s('slice', 25)], 'vegan'],
+  ['bread_brown', 'Bread, brown / whole wheat', 'atta bread slice', 250, 12, 41, 3.5, 6, 6, 450, [s('slice', 28)], 'vegan'],
   ['pav', 'Pav', 'bun pao', 280, 8.5, 52, 4, 2, 5, 480, [piece(40)]],
 
   // ---------- Rice & grains ----------
@@ -192,7 +192,7 @@ const ROWS: Row[] = [
   ['jalebi', 'Jalebi', 'jilebi', 400, 2.5, 66, 15, 0.5, 50, 20, [piece(25)], 'vegan'],
   ['kheer', 'Kheer (rice)', 'payasam rice pudding', 140, 4, 21, 4.5, 0.2, 15, 50, [katori(150)]],
   ['gajar_halwa', 'Gajar ka Halwa', 'carrot halwa', 250, 4.5, 30, 13, 2, 25, 60, [katori(100)]],
-  ['suji_halwa', 'Suji Halwa', 'sheera rava kesari', 330, 4, 45, 15, 1, 25, 30, [katori(100)]],
+  ['suji_halwa', 'Suji Halwa', 'sooji rawa sheera rava kesari', 330, 4, 45, 15, 1, 25, 30, [katori(100)]],
   ['besan_ladoo', 'Besan Ladoo', 'laddu', 480, 10, 50, 27, 3, 30, 20, [piece(35)]],
   ['motichoor_ladoo', 'Motichoor Ladoo', 'boondi laddu', 430, 6, 55, 21, 1, 38, 20, [piece(35)]],
   ['kaju_katli', 'Kaju Katli', 'kaju barfi', 470, 10, 55, 24, 1.5, 45, 15, [piece(15)]],
@@ -257,9 +257,9 @@ const ROWS: Row[] = [
   ['sweet_potato', 'Sweet Potato (boiled)', 'shakarkandi', 76, 1.4, 17.7, 0.1, 2.5, 5.7, 27, [piece(150)], 'vegan'],
   ['corn_boiled', 'Sweet Corn (boiled)', 'bhutta makka', 96, 3.4, 21, 1.5, 2.4, 4.5, 1, [cup(150), s('cob', 100)], 'vegan'],
   ['cucumber', 'Cucumber', 'kheera kakdi', 15, 0.7, 3.6, 0.1, 0.5, 1.7, 2, [piece(200)], 'vegan'],
-  ['tomato', 'Tomato', 'tamatar', 18, 0.9, 3.9, 0.2, 1.2, 2.6, 5, [piece(120)], 'vegan'],
+  ['tomato', 'Tomato (raw)', 'tamatar', 18, 0.9, 3.9, 0.2, 1.2, 2.6, 5, [piece(120)], 'vegan'],
   ['carrot', 'Carrot', 'gajar', 41, 0.9, 9.6, 0.2, 2.8, 4.7, 69, [piece(70)], 'vegan'],
-  ['onion', 'Onion', 'pyaz kanda', 40, 1.1, 9.3, 0.1, 1.7, 4.2, 4, [piece(110)], 'vegan'],
+  ['onion', 'Onion (raw)', 'pyaz kanda', 40, 1.1, 9.3, 0.1, 1.7, 4.2, 4, [piece(110)], 'vegan'],
   ['broccoli', 'Broccoli', 'hari gobi', 34, 2.8, 6.6, 0.4, 2.6, 1.7, 33, [cup(90)], 'vegan'],
   ['spinach_raw', 'Spinach (raw)', 'palak', 23, 2.9, 3.6, 0.4, 2.2, 0.4, 79, [cup(30)], 'vegan'],
   ['mushroom', 'Mushroom', 'khumb', 22, 3.1, 3.3, 0.3, 1, 2, 5, [cup(70)], 'vegan'],
@@ -298,7 +298,7 @@ const ROWS: Row[] = [
 
   // ---------- Non-veg (for other users) ----------
   ['chicken_breast', 'Chicken Breast (cooked)', 'murgh', 165, 31, 0, 3.6, 0, 0, 74, [piece(120)], 'nonveg'],
-  ['chicken_curry', 'Chicken Curry', 'murgh masala', 160, 15, 4, 9.5, 1, 2, 400, [katori(150)], 'nonveg'],
+  ['chicken_curry', 'Chicken Curry', 'murgh masala restaurant', 160, 15, 4, 9.5, 1, 2, 400, [katori(150)], 'nonveg'],
   ['butter_chicken', 'Butter Chicken', 'murgh makhani', 210, 14, 6, 14.5, 1, 3.5, 450, [katori(150)], 'nonveg'],
   ['chicken_biryani', 'Chicken Biryani', 'biriyani', 185, 9, 23, 6.5, 1, 1, 400, [plate(300)], 'nonveg'],
   ['tandoori_chicken', 'Tandoori Chicken', 'tikka', 190, 26, 3, 8, 0.5, 1.5, 500, [piece(100)], 'nonveg'],
@@ -325,4 +325,4 @@ const CURATED: SeedFood[] = ROWS.map(
 );
 
 /** Curated list + any extra foods imported with scripts/import-foods-csv.mjs. */
-export const STARTER_FOODS: SeedFood[] = [...CURATED, ...(extraFoods as SeedFood[])];
+export const STARTER_FOODS: SeedFood[] = [...CURATED, ...INDIAN_FOODS, ...(extraFoods as SeedFood[])];

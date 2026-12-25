@@ -1,5 +1,5 @@
 import { toCsv } from '../csv';
-import { allowedDietTags } from '../diet';
+import { allowedDietTags, suitsDiet } from '../diet';
 import { computeRecipe } from '../recipes';
 import { reminderHours } from '../reminders';
 import { ZERO_NUTRIENTS } from '../nutrition';
@@ -33,6 +33,16 @@ describe('diet filter', () => {
     expect(allowedDietTags('non_vegetarian')).toBeNull();
     expect(allowedDietTags('vegetarian', true)).toBeNull();
   });
+});
+
+it('hides root vegetables, onion and garlic for Jain users', () => {
+  const f = (name: string, aliases = '') => ({ name, aliases, dietTag: 'vegan' as const });
+  expect(suitsDiet(f('Aloo Gobi', 'potato'), 'jain')).toBe(false);
+  expect(suitsDiet(f('Garlic Naan'), 'jain')).toBe(false);
+  expect(suitsDiet(f('Bhindi Fry'), 'jain')).toBe(true);
+  expect(suitsDiet(f('Plum / Peach', 'aloo bukhara aadu'), 'jain')).toBe(true);
+  expect(suitsDiet(f('Aloo Gobi', 'potato'), 'jain', true)).toBe(true);
+  expect(suitsDiet(f('Aloo Gobi', 'potato'), 'vegetarian')).toBe(true);
 });
 
 describe('reminders', () => {

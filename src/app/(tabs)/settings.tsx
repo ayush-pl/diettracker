@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState, type ReactNode } from 'react';
-import { Alert, ScrollView, Switch, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { deleteAllData } from '../../data/repos/backupRepo';
 import { saveProfile } from '../../data/repos/profileRepo';
 import { getSettings } from '../../data/repos/settingsRepo';
@@ -13,16 +13,17 @@ import { deleteAllPhotoFiles } from '../../services/photos';
 import { scheduleWaterReminders } from '../../services/reminders';
 import { useRequiredProfile } from '../../state/ProfileContext';
 import { useSettings } from '../../state/SettingsContext';
-import { Body, Button, Card, ChipGroup, Field, Label, styles, Title } from '../../ui/components';
+import { Body, Button, Card, ChipGroup, Field, Label, styles, Title, Toggle } from '../../ui/components';
+import { showDialog } from '../../ui/dialog';
 
 function ToggleRow({ label, hint, value, onChange }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
   return (
     <View style={[styles.row, { justifyContent: 'space-between', marginBottom: 10, gap: 12 }]}>
       <View style={{ flex: 1 }}>
         <Body>{label}</Body>
-        {hint ? <Body muted style={{ fontSize: 13 }}>{hint}</Body> : null}
+        {hint ? <Body muted style={{ fontSize: 14, lineHeight: 19 }}>{hint}</Body> : null}
       </View>
-      <Switch value={value} onValueChange={onChange} />
+      <Toggle label={label} value={value} onChange={onChange} />
     </View>
   );
 }
@@ -50,7 +51,7 @@ export default function Settings() {
     try {
       await fn();
     } catch (e) {
-      Alert.alert(errorTitle, (e as Error).message);
+      showDialog(errorTitle, (e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -58,10 +59,10 @@ export default function Settings() {
 
   async function onSaveWater() {
     const ml = parseInt(water, 10);
-    if (!(ml >= 500 && ml <= 6000)) return Alert.alert('Enter a goal between 500 and 6000 ml');
+    if (!(ml >= 500 && ml <= 6000)) return showDialog('Enter a goal between 500 and 6000 ml');
     await saveProfile(db, { ...profile, waterGoalMl: ml });
     await refresh();
-    Alert.alert('Saved', `Daily water goal: ${ml} ml`);
+    showDialog('Saved', `Daily water goal: ${ml} ml`);
   }
 
   async function applyReminders(patch: Partial<typeof settings>) {
@@ -73,7 +74,7 @@ export default function Settings() {
       everyHours: next.waterReminderEveryHours,
     });
     if (!ok) {
-      Alert.alert('Notifications are off', 'Allow notifications for DietTracker in Android settings to get reminders.');
+      showDialog('Notifications are off', 'Allow notifications for DietTracker in Android settings to get reminders.');
       await update({ waterReminders: false });
       return;
     }
@@ -83,7 +84,7 @@ export default function Settings() {
   async function onToggleLock(v: boolean) {
     if (v) {
       if (!(await canUseAppLock())) {
-        return Alert.alert('No screen lock', 'Set up a fingerprint, face unlock or PIN on your phone first.');
+        return showDialog('No screen lock', 'Set up a fingerprint, face unlock or PIN on your phone first.');
       }
       if (!(await unlock())) return;
     }
@@ -91,7 +92,7 @@ export default function Settings() {
   }
 
   function onRestore() {
-    Alert.alert(
+    showDialog(
       'Restore a backup?',
       'Everything currently on this phone (profile, diary, weights, custom foods) will be replaced by the backup.',
       [
@@ -109,7 +110,7 @@ export default function Settings() {
                   endHour: restored.waterReminderEndHour,
                   everyHours: restored.waterReminderEveryHours,
                 });
-                Alert.alert('Restored', 'Your backup has been restored.');
+                showDialog('Restored', 'Your backup has been restored.');
               }
             }, 'Restore failed'),
         },
@@ -118,7 +119,7 @@ export default function Settings() {
   }
 
   function onDeleteAll() {
-    Alert.alert('Delete all data?', 'This permanently erases your profile, diary, photos and every log on this phone.', [
+    showDialog('Delete all data?', 'This permanently erases your profile, diary, photos and every log on this phone.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete everything',
@@ -141,19 +142,18 @@ export default function Settings() {
   ).length;
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
       <Card>
         <Title>{profile.name || 'Your profile'}</Title>
         <Body muted>
-          {profile.age} y · {profile.heightCm} cm · {profile.weightKg} kg
-          {profile.targetWeightKg ? ` → ${profile.targetWeightKg} kg` : ''}
+          {profile.age} years, {profile.heightCm} cm, {profile.weightKg} kg
+          {profile.targetWeightKg ? ` (target ${profile.targetWeightKg} kg)` : ''}
         </Body>
         <Body muted>
-          {GOAL_LABELS[profile.goal]} · {ACTIVITY_LABELS[profile.activityLevel]}
+          {GOAL_LABELS[profile.goal]}. {ACTIVITY_LABELS[profile.activityLevel]}.
         </Body>
         <Body muted style={{ marginBottom: 12 }}>
-          Targets: {targets.kcal} kcal · P {targets.protein} g · C {targets.carbs} g · F {targets.fat} g · Fiber{' '}
-          {targets.fiber} g
+          Daily targets: {targets.kcal} kcal, {targets.protein} g protein, {targets.carbs} g carbs, {targets.fat} g fat, {targets.fiber} g fibre.
         </Body>
         <Button title="Edit profile & goals" variant="secondary" onPress={() => router.push('/onboarding')} />
         <Gap />
@@ -179,7 +179,7 @@ export default function Settings() {
           onChangeText={setUsdaKey}
           autoCapitalize="none"
           autoCorrect={false}
-          placeholder="Free from api.data.gov — blank uses a shared demo key"
+          placeholder="Free from api.data.gov"
         />
         <Button title="Save key" variant="secondary" onPress={() => update({ usdaApiKey: usdaKey.trim() })} />
       </Section>
@@ -227,12 +227,11 @@ export default function Settings() {
         />
       </Section>
 
-      <Section title="Cloud sync">
+      <Section title="Backup">
         <Body muted style={{ marginBottom: 12 }}>
-          Your data lives only on this phone — no account needed. Optional cloud sync (Supabase) is planned for a later
-          update; until then, export a backup regularly (e.g. to Google Drive).
+          Your data is only on this phone. Export a backup now and then (to Google Drive, for example) so a lost phone
+          doesn&apos;t mean a lost diary. Cloud sync is planned.
         </Body>
-        <Button title="Connect to cloud (coming soon)" variant="secondary" disabled onPress={() => {}} />
       </Section>
 
       <Section title="Your data">

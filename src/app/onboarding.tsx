@@ -1,20 +1,22 @@
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useMemo, useState } from 'react';
-import { ScrollView, Switch, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { saveProfile } from '../data/repos/profileRepo';
 import { logWeight } from '../data/repos/bodyRepo';
 import { toDateKey } from '../domain/dates';
 import { ACTIVITY_LABELS, calculateTargets, defaultWaterGoalMl, GOAL_LABELS } from '../domain/energy';
+import { parseAmount } from '../domain/parse';
 import type { ActivityLevel, DietType, GoalType, Sex } from '../domain/types';
 import { useProfile } from '../state/ProfileContext';
-import { Body, Button, Card, ChipGroup, Field, Label, styles, Title } from '../ui/components';
+import { Body, Button, Card, ChipGroup, Field, Label, styles, Title, Toggle } from '../ui/components';
 import { useColors } from '../ui/theme';
 
-const num = (s: string) => {
-  const n = parseFloat(s.replace(',', '.'));
-  return Number.isFinite(n) ? n : NaN;
-};
+/** "5.8" and "5'8" both mean 5 ft 8 in when people type a height. */
+function feetToCm(text: string) {
+  const [ft, inches = '0'] = text.split(/[^0-9]+/);
+  return Math.round((Number(ft) * 12 + Math.min(11, Number(inches) || 0)) * 2.54);
+}
 
 export default function Onboarding() {
   const db = useSQLiteContext();
@@ -34,11 +36,25 @@ export default function Onboarding() {
   const [allergies, setAllergies] = useState(existing?.allergies ?? '');
   const [saving, setSaving] = useState(false);
 
-  const stats = { age: num(age), heightCm: num(height), weightKg: num(weight) };
-  const valid =
-    stats.age >= 13 && stats.age <= 100 &&
-    stats.heightCm >= 100 && stats.heightCm <= 250 &&
-    stats.weightKg >= 25 && stats.weightKg <= 300;
+  const stats = { age: parseAmount(age), heightCm: parseAmount(height), weightKg: parseAmount(weight) };
+  const t = parseAmount(target);
+  const between = (v: number, lo: number, hi: number) => v >= lo && v <= hi;
+  // Below BMI 16 is dangerous underweight, never a goal to steer someone towards
+  const lowestTarget = Math.ceil(16 * (stats.heightCm / 100) ** 2);
+  const errors = {
+    age: age && !between(stats.age, 13, 100) ? 'Enter an age from 13 to 100.' : undefined,
+    height: !height || between(stats.heightCm, 100, 250)
+      ? undefined
+      : between(stats.heightCm, 3, 8)
+        ? `That looks like feet. ${height} ft is about ${feetToCm(height)} cm.`
+        : 'Enter your height in cm, e.g. 170.',
+    weight: weight && !between(stats.weightKg, 25, 300) ? 'Enter a weight from 25 to 300 kg.' : undefined,
+    target: !target || (t >= lowestTarget && t <= 300) || !between(stats.heightCm, 100, 250)
+      ? undefined
+      : t < lowestTarget ? `Too low for your height. Choose ${lowestTarget} kg or more.` : 'Enter a weight in kg.',
+  };
+  const missing = !age || !height || !weight;
+  const valid = !missing && !Object.values(errors).some(Boolean);
 
   const preview = useMemo(
     () => (valid ? calculateTargets({ sex, ...stats, activityLevel: activity, goal, highProtein }) : null),
@@ -50,7 +66,6 @@ export default function Onboarding() {
     if (!valid) return;
     setSaving(true);
     try {
-      const t = num(target);
       const saved = await saveProfile(db, {
         name: name.trim(),
         sex,
@@ -75,12 +90,12 @@ export default function Onboarding() {
   }
 
   return (
-    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
+    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
       {!existing && (
         <Card>
-          <Title>Welcome 👋</Title>
+          <Title>Welcome to DietTracker</Title>
           <Body muted>
-            No account needed — everything stays on this phone. You can connect to the cloud later from Settings.
+            A few details set your daily targets. There&apos;s no account, and everything stays on this phone.
           </Body>
         </Card>
       )}
@@ -93,20 +108,20 @@ export default function Onboarding() {
           onChange={setSex}
           options={[{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]}
         />
-        <View style={[styles.row, { gap: 10 }]}>
+        <View style={[styles.row, { gap: 10, alignItems: 'flex-start' }]}>
           <View style={{ flex: 1 }}>
-            <Field label="Age" value={age} onChangeText={setAge} keyboardType="number-pad" placeholder="years" />
+            <Field label="Age" hint={errors.age} value={age} onChangeText={setAge} keyboardType="number-pad" placeholder="years" />
           </View>
           <View style={{ flex: 1 }}>
-            <Field label="Height (cm)" value={height} onChangeText={setHeight} keyboardType="decimal-pad" placeholder="cm" />
+            <Field label="Height (cm)" hint={errors.height} value={height} onChangeText={setHeight} keyboardType="decimal-pad" placeholder="cm" />
           </View>
         </View>
-        <View style={[styles.row, { gap: 10 }]}>
+        <View style={[styles.row, { gap: 10, alignItems: 'flex-start' }]}>
           <View style={{ flex: 1 }}>
-            <Field label="Weight (kg)" value={weight} onChangeText={setWeight} keyboardType="decimal-pad" placeholder="kg" />
+            <Field label="Weight (kg)" hint={errors.weight} value={weight} onChangeText={setWeight} keyboardType="decimal-pad" placeholder="kg" />
           </View>
           <View style={{ flex: 1 }}>
-            <Field label="Target (kg)" value={target} onChangeText={setTarget} keyboardType="decimal-pad" placeholder="optional" />
+            <Field label="Target (kg)" hint={errors.target} value={target} onChangeText={setTarget} keyboardType="decimal-pad" placeholder="optional" />
           </View>
         </View>
       </Card>
@@ -126,7 +141,7 @@ export default function Onboarding() {
         />
         <View style={[styles.row, { justifyContent: 'space-between', marginBottom: 4 }]}>
           <Body>High-protein targets</Body>
-          <Switch value={highProtein} onValueChange={setHighProtein} />
+          <Toggle label="High-protein targets" value={highProtein} onChange={setHighProtein} />
         </View>
       </Card>
 
@@ -150,15 +165,20 @@ export default function Onboarding() {
         <Card>
           <Title>Your daily targets</Title>
           <Body muted>
-            BMR {preview.bmr} kcal · TDEE {preview.tdee} kcal
+            You burn about {preview.tdee} kcal a day.
           </Body>
           <Body style={{ fontSize: 28, fontWeight: '700', marginVertical: 8 }}>{preview.kcal} kcal</Body>
           <Body>
-            Protein {preview.protein} g · Carbs {preview.carbs} g · Fat {preview.fat} g · Fiber {preview.fiber} g
+            {preview.protein} g protein, {preview.carbs} g carbs, {preview.fat} g fat, {preview.fiber} g fibre
           </Body>
         </Card>
       )}
 
+      {!valid && (
+        <Body muted style={{ textAlign: 'center', marginBottom: 8 }}>
+          {missing ? 'Fill in age, height and weight to continue.' : 'Fix the highlighted fields above to continue.'}
+        </Body>
+      )}
       <Button title={existing ? 'Save changes' : 'Start tracking'} onPress={onSave} disabled={!valid || saving} />
     </ScrollView>
   );

@@ -96,13 +96,13 @@ describe('migration v2 + search', () => {
 
   it('keeps the index in sync on insert, rename and delete', async () => {
     const { db, userId } = await setup();
-    const id = await createFood(db, userId, { name: 'Zunka', per100g: { ...ZERO_NUTRIENTS, kcal: 150 }, servings: [] });
-    expect((await searchFoods(db, 'zunka'))[0]?.id).toBe(id);
-    await db.runAsync("UPDATE foods SET name = 'Pithla' WHERE id = ?", id);
-    expect(await searchFoods(db, 'zunka')).toHaveLength(0);
-    expect((await searchFoods(db, 'pithla'))[0]?.id).toBe(id);
+    const id = await createFood(db, userId, { name: 'Xyloquib', per100g: { ...ZERO_NUTRIENTS, kcal: 150 }, servings: [] });
+    expect((await searchFoods(db, 'xyloquib'))[0]?.id).toBe(id);
+    await db.runAsync("UPDATE foods SET name = 'Vrumbeth' WHERE id = ?", id);
+    expect(await searchFoods(db, 'xyloquib')).toHaveLength(0);
+    expect((await searchFoods(db, 'vrumbeth'))[0]?.id).toBe(id);
     await deleteFood(db, id);
-    expect(await searchFoods(db, 'pithla')).toHaveLength(0);
+    expect(await searchFoods(db, 'vrumbeth')).toHaveLength(0);
   });
 
   it('re-seeds when the dataset changes but keeps favorites', async () => {

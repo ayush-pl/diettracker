@@ -56,7 +56,7 @@ export function mapOffProduct(p: OffProduct): RemoteFood | null {
     source: 'off',
     remoteId: p.code,
     name,
-    brand: brand?.trim() || null,
+    brand: brand?.trim().replace(/^[a-z]{2}:/, '') || null, // drop "xx:" language prefixes
     barcode: p.code,
     per100g: {
       ...ZERO_NUTRIENTS,
