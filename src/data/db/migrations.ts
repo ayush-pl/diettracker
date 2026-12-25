@@ -179,6 +179,11 @@ const MIGRATIONS: ((db: SQLiteDatabase) => Promise<void>)[] = [
       console.warn('FTS5 unavailable, using LIKE search', e);
     }
   },
+
+  // v3 — foods described roughly instead of weighed keep their description, so they can be edited later
+  async (db) => {
+    await db.execAsync('ALTER TABLE foods ADD COLUMN estimate_json TEXT;');
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

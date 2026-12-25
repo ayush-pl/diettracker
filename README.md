@@ -11,20 +11,22 @@ See **[docs/PLAN.md](docs/PLAN.md)** for the full 30-feature roadmap. **Phase 1 
 carbs / fat / fiber targets (defaults: vegetarian, metric, fat loss + muscle gain with high protein).
 
 **Food database**
-- 236 bundled foods, mostly vegetarian Indian (breads, rice, dals, sabzis, South Indian, street food, sweets,
-  dairy, fruit, nuts, drinks) plus eggs and a few non-veg dishes, with Indian servings (roti, katori, piece,
-  plate, glass…). Values are approximate typical values.
-- Fast offline full-text search (SQLite FTS5) by name or alias: "arhar", "chawal", "kela", "masala dos".
-- Foods outside your diet are hidden (toggle in Settings). Veg / egg / non-veg markers.
+- 587 bundled foods, mostly Indian: everyday home food, regional dishes from every part of the country, street food,
+  sweets, packaged snacks, drinks, and the raw ingredients used in cooking. Indian servings throughout (roti, katori,
+  piece, plate, glass, "medium aloo"…). Values are approximate typical values.
+- Fast offline search that forgives spelling: "bindi masla", "chappati", "panner", "arhar", "chawal" all work.
+- Foods outside your diet are hidden, with a button to show them. Veg / egg / non-veg markers.
 - **Online search** (when connected): Open Food Facts (Indian packaged brands) + USDA FoodData Central
   (international/raw foods). Chosen results are cached so they work offline afterwards.
 - **Barcode scanner**: phone → Open Food Facts → "create from label" with the barcode pre-filled.
+- **Describe a home dish** when you don't know grams or calories: pick the kind of dish, what's in it (a little / some /
+  mostly this) and how oily it was. The app estimates calories and macros per katori and shows the likely range.
 - Custom foods (per serving or per 100 g, editable) and **recipes** (ingredients, servings, optional cooked weight;
   logged per serving like any food). Manage both under Settings → My foods & recipes.
 - Optional: import a nutrition CSV you're licensed to use — see `scripts/import-foods-csv.mjs`.
 
 **Diary** — breakfast / lunch / dinner / snacks; edit, delete, duplicate, copy previous day; favorites and recents;
-calories remaining, macro bars with grams left, each meal's share of the day, water tracking with undo.
+calories left and protein / carbs / fat / fibre shown as a thali that fills up as you eat; water tracking with undo.
 
 **Progress** — weigh-ins with trend chart and target line, BMI (Asian cut-offs), body measurements
 (waist, chest, hips, arm, thigh, neck, body fat %) with change since last entry, private progress photos.
@@ -79,12 +81,22 @@ npm test
 Tests cover the nutrition math and the API response mappers, and run every repository's real SQL
 (migrations, FTS search, recipes, backup round-trip…) against an in-memory SQLite.
 
+### Testing the app like a user
+`.claude/agents/app-tester.md` defines a Claude Code subagent that runs the app in a phone-sized browser, logs meals,
+checks the numbers and reports bugs, missing foods and UI problems. In Claude Code, ask: "use the app-tester agent".
+It uses the web build, which exists only for testing. To open that build yourself:
+
+```bash
+node scripts/app-test/serve.mjs
+```
+
 ## Layout
 
 ```
 src/app/            Expo Router screens: (tabs) Today / Progress / Settings; add-food, scan, custom-food,
                     recipe, my-foods, onboarding
-src/domain/         Pure logic: energy/targets, nutrition, units, recipes, diet filter, reminders, csv, dates
+src/domain/         Pure logic: energy/targets, nutrition, units, recipes, diet filter, reminders, csv, dates,
+                    dish estimator, fuzzy search, amount parsing
 src/data/db/        SQLite migrations (PRAGMA user_version) + bundled-food seeding
 src/data/repos/     Data access: profile, foods (FTS), logs, body (water/weight/measurements/photos),
                     recipes, settings, backup
@@ -92,5 +104,5 @@ src/data/seed/      Bundled food dataset (+ extraFoods.json from the CSV import 
 src/services/       Open Food Facts / USDA clients, photos, reminders, app lock, backup files
 src/state/          Profile & settings contexts, app-lock gate
 src/ui/             Theme (light/dark), shared components, badges
-scripts/            import-foods-csv.mjs
+scripts/            import-foods-csv.mjs; app-test/ (web build server + phone driver for the app-tester agent)
 ```

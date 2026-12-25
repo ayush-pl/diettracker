@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { randomUUID } from 'expo-crypto';
-import type { DietTag } from '../../domain/diet';
+import { strictestDiet } from '../../domain/estimate';
 import { computeRecipe } from '../../domain/recipes';
 import { toGrams } from '../../domain/units';
 import { getFood, saveFood, type Food } from './foodRepo';
@@ -18,11 +18,6 @@ export interface RecipeInput {
   cookedWeightGrams?: number | null;
   ingredients: RecipeIngredient[];
 }
-
-const DIET_ORDER: DietTag[] = ['vegan', 'veg', 'egg', 'nonveg'];
-/** A recipe is as restrictive as its "least vegetarian" ingredient. */
-const recipeDiet = (ings: RecipeIngredient[]): DietTag =>
-  ings.reduce<DietTag>((acc, i) => (DIET_ORDER.indexOf(i.food.dietTag) > DIET_ORDER.indexOf(acc) ? i.food.dietTag : acc), 'vegan');
 
 /** Create or update a recipe. It is stored as a `foods` row (source 'recipe') so it can be logged like any food. */
 export async function saveRecipe(db: SQLiteDatabase, userId: string, r: RecipeInput, id?: string): Promise<string> {
@@ -42,8 +37,11 @@ export async function saveRecipe(db: SQLiteDatabase, userId: string, r: RecipeIn
         name: r.name,
         source: 'recipe',
         per100g: nutrition.per100g,
-        servings: [{ name: 'serving', grams: Math.round(nutrition.servingGrams * 10) / 10 }],
-        dietTag: recipeDiet(r.ingredients),
+        servings: [
+          { name: 'serving', grams: Math.round(nutrition.servingGrams * 10) / 10 },
+          { name: 'whole dish', grams: Math.round(nutrition.yieldGrams * 10) / 10 },
+        ],
+        dietTag: strictestDiet(r.ingredients.map((i) => i.food.dietTag)),
         recipeYieldG: r.cookedWeightGrams && r.cookedWeightGrams > 0 ? r.cookedWeightGrams : null, // null = use raw weight
         recipeServings: r.servings,
       },

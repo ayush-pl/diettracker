@@ -1,27 +1,30 @@
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Platform, Pressable, StyleSheet, Switch, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
+import { fontFor, Icon, Txt, type IconName } from './text';
 import { useColors } from './theme';
 
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   const c = useColors();
-  return (
-    <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }, style]}>{children}</View>
-  );
+  return <View style={[styles.card, { backgroundColor: c.card }, style]}>{children}</View>;
 }
 
 export function Title({ children }: { children: ReactNode }) {
   const c = useColors();
-  return <Text style={[styles.title, { color: c.text }]}>{children}</Text>;
+  return (
+    <Txt accessibilityRole="header" style={[styles.title, { color: c.text }]}>
+      {children}
+    </Txt>
+  );
 }
 
 export function Label({ children }: { children: ReactNode }) {
   const c = useColors();
-  return <Text style={[styles.label, { color: c.muted }]}>{children}</Text>;
+  return <Txt style={[styles.label, { color: c.text }]}>{children}</Txt>;
 }
 
 export function Body({ children, muted, style }: { children: ReactNode; muted?: boolean; style?: object }) {
   const c = useColors();
-  return <Text style={[{ color: muted ? c.muted : c.text, fontSize: 15 }, style]}>{children}</Text>;
+  return <Txt style={[{ color: muted ? c.muted : c.text, fontSize: 16, lineHeight: 22 }, style]}>{children}</Txt>;
 }
 
 export function Button({
@@ -29,43 +32,59 @@ export function Button({
   onPress,
   variant = 'primary',
   disabled,
+  icon,
 }: {
   title: string;
   onPress: () => void;
   variant?: 'primary' | 'secondary' | 'danger';
   disabled?: boolean;
+  icon?: IconName;
 }) {
   const c = useColors();
-  const bg = variant === 'primary' ? c.primary : 'transparent';
+  const bg = variant === 'primary' ? c.primary : variant === 'secondary' ? c.primarySoft : 'transparent';
   const fg = variant === 'primary' ? c.primaryText : variant === 'danger' ? c.danger : c.primary;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
       onPress={onPress}
       disabled={disabled}
-      style={({ pressed }) => [
-        styles.button,
-        { backgroundColor: bg, borderColor: variant === 'primary' ? bg : fg, opacity: disabled ? 0.4 : pressed ? 0.75 : 1 },
-      ]}
+      style={({ pressed }) => [styles.button, { backgroundColor: bg, opacity: disabled ? 0.45 : pressed ? 0.75 : 1 }]}
     >
-      <Text style={[styles.buttonText, { color: fg }]}>{title}</Text>
+      {icon && <Icon name={icon} size={20} color={fg} />}
+      <Txt style={[styles.buttonText, { color: fg }]}>{title}</Txt>
     </Pressable>
   );
 }
 
-export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress: () => void }) {
+/** Round icon-only control with a full-size touch target. */
+export function IconButton({
+  icon, label, onPress, color, filled, size = 24,
+}: { icon: IconName; label: string; onPress: () => void; color?: string; filled?: boolean; size?: number }) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.iconButton, { backgroundColor: filled ? c.primarySoft : 'transparent', opacity: pressed ? 0.6 : 1 }]}
+    >
+      <Icon name={icon} size={size} color={color ?? c.primary} />
+    </Pressable>
+  );
+}
+
+export function Chip({ label, selected, onPress, icon }: { label: string; selected?: boolean; onPress: () => void; icon?: IconName }) {
   const c = useColors();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={[
-        styles.chip,
-        { borderColor: selected ? c.primary : c.border, backgroundColor: selected ? c.primary : c.card },
-      ]}
+      style={[styles.chip, { borderColor: selected ? c.primary : c.border, backgroundColor: selected ? c.primary : c.card }]}
     >
-      <Text style={{ color: selected ? c.primaryText : c.text, fontSize: 14 }}>{label}</Text>
+      {icon && <Icon name={icon} size={16} color={selected ? c.primaryText : c.primary} />}
+      <Txt style={{ color: selected ? c.primaryText : c.text, fontSize: 15, fontWeight: selected ? '600' : '400' }}>{label}</Txt>
     </Pressable>
   );
 }
@@ -76,7 +95,7 @@ export function ChipGroup<T extends string>({
   onChange,
 }: {
   options: { value: T; label: string }[];
-  value: T;
+  value: T | null;
   onChange: (v: T) => void;
 }) {
   return (
@@ -88,16 +107,58 @@ export function ChipGroup<T extends string>({
   );
 }
 
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+/** Equal-width choices on one line, for short labels. */
+export function Segmented<T extends string>({
+  options, value, onChange, label,
+}: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; label?: string }) {
   const c = useColors();
   return (
-    <View style={{ marginBottom: 12 }}>
+    <View accessibilityLabel={label} style={[styles.segments, { backgroundColor: c.track }]}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="button"
+            accessibilityLabel={label ? `${label}: ${o.label}` : o.label}
+            accessibilityState={{ selected: on }}
+            onPress={() => onChange(o.value)}
+            style={[styles.segment, on && { backgroundColor: c.primary }]}
+          >
+            <Txt numberOfLines={1} style={{ color: on ? c.primaryText : c.text, fontSize: 15, fontWeight: on ? '600' : '400' }}>{o.label}</Txt>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function TextBox({ style, ...props }: TextInputProps) {
+  const c = useColors();
+  const [focused, setFocused] = useState(false);
+  return (
+    <TextInput
+      placeholderTextColor={c.muted}
+      {...props}
+      onFocus={(e) => {
+        setFocused(true);
+        props.onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setFocused(false);
+        props.onBlur?.(e);
+      }}
+      style={[styles.input, { color: c.text, borderColor: focused ? c.primary : c.border, backgroundColor: c.card }, style]}
+    />
+  );
+}
+
+export function Field({ label, hint, ...props }: TextInputProps & { label: string; hint?: string }) {
+  return (
+    <View style={{ marginBottom: 14 }}>
       <Label>{label}</Label>
-      <TextInput
-        placeholderTextColor={c.muted}
-        {...props}
-        style={[styles.input, { color: c.text, borderColor: c.border, backgroundColor: c.card }, props.style]}
-      />
+      <TextBox accessibilityLabel={label} {...props} />
+      {hint ? <Body muted style={styles.hint}>{hint}</Body> : null}
     </View>
   );
 }
@@ -107,20 +168,68 @@ export function ProgressBar({ value, max, color }: { value: number; max: number;
   const pct = max > 0 ? Math.min(1, value / max) : 0;
   return (
     <View style={[styles.track, { backgroundColor: c.track }]}>
-      <View style={{ width: `${pct * 100}%`, backgroundColor: value > max * 1.05 ? c.over : color, height: '100%', borderRadius: 4 }} />
+      <View style={{ width: `${pct * 100}%`, backgroundColor: color, height: '100%', borderRadius: 4 }} />
     </View>
   );
 }
 
+/** − 1 + with an editable number in the middle. */
+export function Stepper({
+  value, onChange, step = 0.5, label = 'Quantity',
+}: { value: string; onChange: (v: string) => void; step?: number; label?: string }) {
+  const current = parseFloat(value.replace(',', '.')) || 0;
+  const bump = (d: number) => onChange(String(Math.max(step, Math.round((current + d) * 100) / 100)));
+  return (
+    <View style={[styles.row, { gap: 8 }]}>
+      <IconButton icon="remove" label={`Less ${label.toLowerCase()}`} onPress={() => bump(-step)} filled />
+      <TextBox
+        accessibilityLabel={label}
+        value={value}
+        onChangeText={onChange}
+        keyboardType="decimal-pad"
+        selectTextOnFocus
+        style={{ flex: 1, minWidth: 0, textAlign: 'center', fontSize: 22, fontFamily: fontFor('700') }}
+      />
+      <IconButton icon="add" label={`More ${label.toLowerCase()}`} onPress={() => bump(step)} filled />
+    </View>
+  );
+}
+
+export function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
+  const c = useColors();
+  return (
+    <Switch
+      accessibilityLabel={label}
+      value={value}
+      onValueChange={onChange}
+      trackColor={{ false: c.rim, true: c.primary }}
+      thumbColor="#FFFFFF"
+      {...(Platform.OS === 'web' ? { activeThumbColor: '#FFFFFF' } : null)}
+    />
+  );
+}
+
+/** Main action pinned under a scrolling form, so it is always reachable. */
+export function BottomBar({ children }: { children: ReactNode }) {
+  const c = useColors();
+  return <View style={[styles.bottomBar, { backgroundColor: c.card, borderColor: c.border }]}>{children}</View>;
+}
+
 export const styles = StyleSheet.create({
-  card: { borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, padding: 16, marginBottom: 12 },
-  title: { fontSize: 18, fontWeight: '700', marginBottom: 8 },
-  label: { fontSize: 13, marginBottom: 6, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
-  button: { borderRadius: 10, paddingVertical: 12, paddingHorizontal: 16, alignItems: 'center', borderWidth: 1.5 },
-  buttonText: { fontSize: 16, fontWeight: '600' },
-  chip: { borderRadius: 18, borderWidth: 1, paddingVertical: 7, paddingHorizontal: 12 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
+  screen: { padding: 16, paddingBottom: 40, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  card: { borderRadius: 18, padding: 16, marginBottom: 12 },
+  title: { fontSize: 20, lineHeight: 26, fontWeight: '700', marginBottom: 6 },
+  label: { fontSize: 15, lineHeight: 20, marginBottom: 6, fontWeight: '600' },
+  hint: { fontSize: 14, lineHeight: 19, marginTop: 4 },
+  button: { borderRadius: 14, minHeight: 50, paddingVertical: 10, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
+  buttonText: { fontSize: 17, fontWeight: '600', textAlign: 'center', flexShrink: 1 },
+  iconButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  chip: { borderRadius: 22, borderWidth: 1, minHeight: 44, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
+  segments: { flexDirection: 'row', borderRadius: 14, padding: 3 },
+  segment: { flex: 1, minHeight: 44, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  input: { borderWidth: 1.5, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, minHeight: 48, fontSize: 17, fontFamily: fontFor(), outlineWidth: 0 },
   track: { height: 8, borderRadius: 4, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center' },
+  bottomBar: { padding: 12, paddingHorizontal: 16, borderTopWidth: 1 },
 });

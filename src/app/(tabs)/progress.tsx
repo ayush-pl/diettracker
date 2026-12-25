@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import {
   addPhoto,
   deleteMeasurement,
@@ -25,6 +25,8 @@ import { fmt } from '../../domain/nutrition';
 import { deletePhotoFile, pickProgressPhoto } from '../../services/photos';
 import { useRequiredProfile } from '../../state/ProfileContext';
 import { Body, Button, Card, Field, Label, styles, Title } from '../../ui/components';
+import { showDialog } from '../../ui/dialog';
+import { Txt } from '../../ui/text';
 import { useColors } from '../../ui/theme';
 
 /** Bar chart of the last 30 weigh-ins with a dashed target line. */
@@ -71,6 +73,9 @@ function WeightChart({ entries, target }: { entries: WeightEntry[]; target: numb
   );
 }
 
+/** Asian Indian cut-offs, which are lower than the international ones. */
+const BMI_LABELS = { underweight: 'below healthy range', normal: 'in healthy range', overweight: 'above healthy range', obese: 'well above healthy range' };
+
 const EMPTY_MEASUREMENTS: Record<keyof Measurements, string> = {
   waistCm: '',
   chestCm: '',
@@ -111,7 +116,7 @@ export default function Progress() {
 
   async function onLogWeight() {
     const w = parseFloat(input.replace(',', '.'));
-    if (!(w >= 25 && w <= 300)) return Alert.alert('Enter a weight between 25 and 300 kg');
+    if (!(w >= 25 && w <= 300)) return showDialog('Enter a weight between 25 and 300 kg');
     await logWeight(db, profile.id, toDateKey(), w);
     setInput('');
     await Promise.all([load(), refresh()]);
@@ -124,7 +129,8 @@ export default function Progress() {
         return [k, Number.isFinite(n) && n > 0 ? n : null];
       }),
     ) as unknown as Measurements;
-    if (Object.values(parsed).every((v) => v === null)) return Alert.alert('Enter at least one measurement');
+    if (Object.values(parsed).every((v) => v === null)) return showDialog('Enter at least one measurement');
+    if (parsed.bodyFatPct != null && (parsed.bodyFatPct < 2 || parsed.bodyFatPct > 70)) return showDialog('Enter a body fat between 2 and 70 %');
     await saveMeasurements(db, profile.id, toDateKey(), parsed);
     setMInput(EMPTY_MEASUREMENTS);
     setShowMeasureForm(false);
@@ -139,7 +145,7 @@ export default function Progress() {
         load();
       }
     } catch (e) {
-      Alert.alert('Could not add photo', (e as Error).message);
+      showDialog('Could not add photo', (e as Error).message);
     }
   }
 
@@ -147,22 +153,22 @@ export default function Progress() {
   const prevM = measurements[1];
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
       <Card>
         <View style={[styles.row, { justifyContent: 'space-between' }]}>
           <View>
             <Label>Current</Label>
-            <Text style={{ fontSize: 30, fontWeight: '800', color: c.text }}>{fmt(latest, 1)} kg</Text>
+            <Txt style={{ fontSize: 30, fontWeight: '800', color: c.text }}>{fmt(latest, 1)} kg</Txt>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Body muted>
-              BMI {fmt(b, 1)} ({bmiCategory(b)})
+              BMI {fmt(b, 1)}, {BMI_LABELS[bmiCategory(b)]}
             </Body>
             <Body muted>
               Change {latest - first > 0 ? '+' : ''}
               {fmt(latest - first, 1)} kg
             </Body>
-            {toGo != null && <Body muted>{toGo > 0 ? `${fmt(toGo, 1)} kg to go` : 'Target reached 🎉'}</Body>}
+            {toGo != null && <Body muted>{toGo > 0 ? `${fmt(toGo, 1)} kg to go` : 'Target reached'}</Body>}
           </View>
         </View>
       </Card>
@@ -181,8 +187,8 @@ export default function Progress() {
       <Card>
         <View style={[styles.row, { justifyContent: 'space-between' }]}>
           <Title>Measurements</Title>
-          <Pressable onPress={() => setShowMeasureForm((v) => !v)}>
-            <Text style={{ color: c.primary, fontWeight: '600' }}>{showMeasureForm ? 'Cancel' : '+ Add'}</Text>
+          <Pressable accessibilityRole="button" onPress={() => setShowMeasureForm((v) => !v)} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 16 }}>
+            <Txt style={{ color: c.primary, fontWeight: '600' }}>{showMeasureForm ? 'Cancel' : '+ Add'}</Txt>
           </Pressable>
         </View>
         {showMeasureForm && (
@@ -222,7 +228,7 @@ export default function Progress() {
             })}
             <Pressable
               onLongPress={() =>
-                Alert.alert('Delete these measurements?', lastM.date, [
+                showDialog('Delete these measurements?', lastM.date, [
                   { text: 'Cancel', style: 'cancel' },
                   {
                     text: 'Delete',
@@ -249,7 +255,7 @@ export default function Progress() {
             <Pressable
               key={p.id}
               onLongPress={() =>
-                Alert.alert('Delete photo?', formatDateLabel(p.date), [
+                showDialog('Delete photo?', formatDateLabel(p.date), [
                   { text: 'Cancel', style: 'cancel' },
                   {
                     text: 'Delete',
@@ -285,7 +291,7 @@ export default function Progress() {
           <Pressable
             key={h.id}
             onLongPress={() =>
-              Alert.alert('Delete weigh-in?', `${h.date} · ${h.weightKg} kg`, [
+              showDialog('Delete weigh-in?', `${h.date} · ${h.weightKg} kg`, [
                 { text: 'Cancel', style: 'cancel' },
                 {
                   text: 'Delete',
@@ -297,7 +303,7 @@ export default function Progress() {
                 },
               ])
             }
-            style={[styles.row, { justifyContent: 'space-between', paddingVertical: 8, borderTopWidth: 0.5, borderColor: c.border }]}
+            style={[styles.row, { justifyContent: 'space-between', paddingVertical: 8, borderTopWidth: 1, borderColor: c.border }]}
           >
             <Body>{formatDateLabel(h.date)}</Body>
             <Body>{fmt(h.weightKg, 1)} kg</Body>
